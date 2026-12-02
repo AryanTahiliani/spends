@@ -84,6 +84,11 @@ label.f input,label.f select{margin-top:4px;color:var(--ink)}
 .toast button{background:none;border:0;color:var(--bg);font:700 15px sans-serif;text-decoration:underline;min-height:36px;cursor:pointer}
 .status{font-size:13px;color:var(--mute);margin:6px 0 0}
 .settings h2{margin-top:22px}
+.quick{padding:20px 0 0}.quick .note{margin:-6px 0 10px}
+.qrow{display:flex;flex-wrap:wrap;gap:8px}
+.qchip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-height:52px;max-width:100%;padding:8px 14px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.qchip b{font-weight:600;font-size:15px;max-width:44vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qchip span{font-size:13px;color:var(--mute)}
 .scanner{position:fixed;inset:0;background:#000;z-index:7}
 .scanner[hidden]{display:none}
 .scanner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -105,6 +110,11 @@ label.f input,label.f select{margin-top:4px;color:var(--ink)}
     <p class="sub" id="sub">Set budgets below to see what's left.</p>
     <div class="bars" id="bars"></div>
     <p class="status" id="status">Loading your saved data…</p>
+  </section>
+  <section class="quick" id="quickWrap" hidden>
+    <h2>Your regulars</h2>
+    <p class="note">Tap to pay or log again, with the last amount filled in.</p>
+    <div class="qrow" id="quick"></div>
   </section>
   <section class="list">
     <h2>Entries</h2>
@@ -230,7 +240,7 @@ const lsGet=k=>{try{return JSON.parse(localStorage.getItem(k)||'null');}catch(e)
 const lsSet=(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
 
 const state={txns:[],vendors:{},budgets:{},month:mkey(Date.now())};
-let store='local', db=null, profileRef=null, txCol=null, dl=null;
+let store='local', db=null, profileRef=null, txCol=null, dl=null, quickList=[];
 const local=lsGet(LS); if(local){state.txns=local.txns||[];state.vendors=local.vendors||{};state.budgets=local.budgets||{};}
 const saveLocal=()=>lsSet(LS,{txns:state.txns,vendors:state.vendors,budgets:state.budgets});
 
@@ -252,7 +262,19 @@ async function delTxn(t){
   if(store!=='db'){saveLocal();}else{try{await txCol.doc(t.id).delete();}catch(e){toast('Couldn’t delete. Try again.');}}
   toast('Entry deleted.',()=>putTxn(t));
 }
-function remember(vpa,c,name){ if(!vpa) return; const cur=state.vendors[vpa]; if(cur&&cur.cat===c) return; state.vendors[vpa]={cat:c,name:name||''}; saveProfile(); }
+function remember(vpa,c,name){ if(!vpa) return; const cur=state.vendors[vpa]; if(cur&&cur.cat===c&&cur.name===(name||'')) return; state.vendors[vpa]={cat:c,name:name||''}; saveProfile(); }
+function payees(){
+  const m=new Map(), cut=Date.now()-60*864e5;
+  for(const t of state.txns.slice().sort((a,b)=>a.ts-b.ts)){
+    const k=t.vpa||('n:'+String(t.name).toLowerCase());
+    const p=m.get(k)||{vpa:t.vpa||'',count:0};
+    if(t.ts>=cut) p.count++;
+    p.amt=t.amt; p.cat=t.cat; p.ts=t.ts; p.name=(t.vpa&&state.vendors[t.vpa]&&state.vendors[t.vpa].name)||t.name;
+    m.set(k,p);
+  }
+  return [...m.values()];
+}
+const vpaInfo=(vpa,name)=>({vpa,pa:vpa,name,mcc:'',am:null,params:[['pa',vpa],['pn',encodeURIComponent(name)]],kind:'uri'});
 
 function monthTx(){return state.txns.filter(t=>mkey(t.ts)===state.month).sort((a,b)=>b.ts-a.ts);}
 function spentIn(c,extra){return monthTx().filter(t=>t.cat===c).reduce((s,t)=>s+t.amt,0)+(extra||0);}
@@ -275,6 +297,10 @@ function render(){
   $('entries').innerHTML=tx.length?tx.map(t=>{const c=cat(t.cat);const d=new Date(t.ts);
     return `<button class="entry" data-id="${esc(t.id)}"><span class="d">${d.getDate()}<br>${d.toLocaleString('en-IN',{month:'short'})}</span><span><span class="n">${esc(t.name)}</span><br><span class="c"><i class="dot" style="background:${c.color}"></i>${esc(c.name)}${t.note?' · '+esc(t.note):''}</span></span><span class="a">${rs(t.amt)}</span></button>`;}).join('')
     :`<p class="empty">Nothing logged in this month yet. Tap <b>Scan QR</b> at a shop, or <b>+ Log</b> for a payment you already made.</p>`;
+  const regs=payees().filter(p=>p.count>0).sort((a,b)=>b.count-a.count||b.ts-a.ts).slice(0,6);
+  regs.forEach((p,i)=>{p.i=i;}); quickList=regs;
+  $('quickWrap').hidden=!regs.length;
+  $('quick').innerHTML=regs.map(p=>`<button class="qchip" data-i="${p.i}"><b><i class="dot" style="background:${cat(p.cat).color}"></i>${esc(p.name)}</b><span>${p.vpa?'Pay':'Log'} ${rs(p.amt)} again</span></button>`).join('');
   if(!$('budgets').dataset.built){
     $('budgets').innerHTML=CATS.map(c=>`<div class="brow"><span><i class="dot" style="background:${c.color}"></i>${esc(c.name)}</span><input type="number" inputmode="numeric" min="0" step="50" id="b-${c.id}" aria-label="Budget for ${esc(c.name)}"></div>`).join('');
     $('budgets').dataset.built='1';
@@ -291,7 +317,7 @@ function toast(msg,undo){
   if(undo) $('undo').onclick=()=>{t.hidden=true;undo();};
   clearTimeout(tTimer); tTimer=setTimeout(()=>{t.hidden=true;},undo?6000:3500);
 }
-function openSheet(html){$('toast').hidden=true;$('panel').innerHTML=html;$('sheet').hidden=false;const f=$('panel').querySelector('input:not([type=radio]),button,a');f&&f.focus();}
+function openSheet(html){$('toast').hidden=true;$('panel').oninput=null;$('panel').onchange=null;$('panel').innerHTML=html;$('sheet').hidden=false;const f=$('panel').querySelector('input:not([type=radio]),button,a');f&&f.focus();}
 function closeSheet(){$('sheet').hidden=true;$('panel').innerHTML='';}
 $('sheet').addEventListener('click',e=>{if(e.target.id==='sheet'||e.target.closest('[data-close]')) closeSheet();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden) closeSheet();});
@@ -304,22 +330,24 @@ function budgetLine(c,amt){
   return after>b?`<span class="over">${esc(nm)}: ${rs(now)} of ${rs(b)} spent. This takes you ${rs(after-b)} over.</span>`:`${esc(nm)}: ${rs(now)} of ${rs(b)} spent. ${rs(b-after)} left after this.`;
 }
 
-function paySheet(info){
-  const c0=guessCat(info,state.vendors); const known=!!state.vendors[info.vpa];
-  openSheet(`<h2 id="st">Pay ${esc(info.name)}</h2>
-  <p class="vpa"><span>${esc(info.pa)}</span><button class="link" id="cp">Copy UPI ID</button></p>
-  <label class="f">Amount (₹)<input id="amt" inputmode="decimal" autocomplete="off" ${info.am?`value="${info.am}" readonly`:''} placeholder="0"></label>
+function paySheet(info,preset){
+  const c0=guessCat(info,state.vendors); const v=state.vendors[info.vpa]; const known=!!v;
+  const nick=(v&&v.name)||info.name; const pre=info.am||(preset&&preset.amt)||'';
+  openSheet(`<h2 id="st">Pay ${esc(nick)}</h2>
+  <p class="vpa">${nick!==info.name?'<span>Name on QR: '+esc(info.name)+'</span>':''}<span>${esc(info.pa)}</span><button class="link" id="cp">Copy UPI ID</button></p>
+  <label class="f">Amount (₹)<input id="amt" inputmode="decimal" autocomplete="off" value="${pre}" ${info.am?'readonly':''} placeholder="0"></label>
+  <label class="f">Shop name (rename once, it’s remembered)<input id="nm" maxlength="60" autocomplete="off" value="${esc(nick)}"></label>
   ${chips(c0)}
-  <p class="note">${known?'Category remembered from last time.':'Pick once; it’s remembered for this UPI ID.'}</p>
+  <p class="note">${known?'Name and category remembered from last time.':'Pick once; it’s remembered for this UPI ID.'}</p>
   <p class="bline" id="bl"></p>
   <label class="f">Note (optional)<input id="note" maxlength="60" autocomplete="off"></label>
   <div class="row"><a class="btn primary" id="payG" href="#">Pay in GPay</a><a class="btn" id="payA" href="#">Other UPI app</a></div>
   <div class="row one"><button class="link" id="justlog">Already paid? Just log it</button><button class="link" data-close>Cancel</button></div>`);
   const upd=()=>{const a=amtVal();$('bl').innerHTML=budgetLine(chosen(),a);
     for(const [id,sc] of [['payG','gpay'],['payA','any']]){const el=$(id);el.setAttribute('aria-disabled',a?'false':'true');el.href=a?payLink(info,a,sc):'#';}};
-  $('panel').addEventListener('input',upd); $('panel').addEventListener('change',upd); upd();
+  $('panel').oninput=upd; $('panel').onchange=upd; upd();
   $('cp').onclick=async()=>{try{await navigator.clipboard.writeText(info.pa);toast('UPI ID copied. Paste it in GPay.');}catch(e){toast('Copy blocked. The UPI ID is shown above.');}};
-  const draft=()=>({id:newId(),ts:Date.now(),amt:amtVal(),cat:chosen(),name:info.name,vpa:info.vpa,note:$('note').value.trim(),src:'scan'});
+  const draft=()=>({id:newId(),ts:Date.now(),amt:amtVal(),cat:chosen(),name:$('nm').value.trim()||info.name,vpa:info.vpa,note:$('note').value.trim(),src:'scan'});
   const go=e=>{const a=amtVal(); if(!a){e.preventDefault();return;} const t=draft(); remember(t.vpa,t.cat,t.name); lsSet(LP,t); setTimeout(()=>waitSheet(t),400);};
   $('payG').addEventListener('click',go); $('payA').addEventListener('click',go);
   $('justlog').onclick=()=>{const a=amtVal(); if(!a){$('amt').focus();return;} const t=draft(); remember(t.vpa,t.cat,t.name); putTxn(t); closeSheet(); toast('Logged '+rs(t.amt)+' under '+cat(t.cat).name+'.');};
@@ -331,17 +359,22 @@ function waitSheet(t){
   $('yes').onclick=()=>{lsSet(LP,null);putTxn(t);closeSheet();toast('Logged '+rs(t.amt)+' under '+cat(t.cat).name+'.');};
   $('no').onclick=()=>{lsSet(LP,null);closeSheet();toast('Not logged.');};
 }
-function manualSheet(){
+function manualSheet(pre){
+  pre=pre||{};
   const today=new Date(); const iso=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0');
+  const known=payees();
   openSheet(`<h2 id="st">Log a payment</h2>
-  <label class="f">Paid to<input id="nm" maxlength="60" autocomplete="off" placeholder="e.g. Sharma Tea Stall"></label>
-  <label class="f">Amount (₹)<input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></label>
-  ${chips('other')}
+  <label class="f">Paid to<input id="nm" maxlength="60" autocomplete="off" list="names" value="${esc(pre.name||'')}" placeholder="Start typing; past shops show up"></label>
+  <datalist id="names">${known.map(p=>`<option value="${esc(p.name)}"></option>`).join('')}</datalist>
+  <label class="f">Amount (₹)<input id="amt" inputmode="decimal" autocomplete="off" value="${pre.amt||''}" placeholder="0"></label>
+  ${chips(pre.cat||'other')}
   <label class="f">Date<input id="dt" type="date" value="${iso}" max="${iso}"></label>
   <label class="f">Note (optional)<input id="note" maxlength="60" autocomplete="off"></label>
   <label class="f">UPI link from a QR (optional)<input id="lnk" autocomplete="off" placeholder="upi://pay?pa=…"></label>
   <div class="row"><button class="btn primary" id="save">Save</button><button class="btn" data-close>Cancel</button></div>`);
-  let vpa='';
+  let vpa=pre.vpa||'';
+  $('nm').addEventListener('input',()=>{const q=$('nm').value.trim().toLowerCase(); const p=known.find(x=>String(x.name).toLowerCase()===q); if(!p) return;
+    vpa=p.vpa||''; const r=$('panel').querySelector(`input[name=cat][value="${p.cat}"]`); r&&(r.checked=true); if(!$('amt').value) $('amt').value=p.amt;});
   $('lnk').addEventListener('input',()=>{const i=parseUPI($('lnk').value); if(!i) return; vpa=i.vpa; $('nm').value=i.name; if(i.am) $('amt').value=i.am; const c=guessCat(i,state.vendors); const r=$('panel').querySelector(`input[name=cat][value="${c}"]`); r&&(r.checked=true);});
   $('save').onclick=()=>{const a=amtVal(); if(!a){$('amt').focus();return;} const d=$('dt').value?new Date($('dt').value+'T12:00:00'):new Date();
     const t={id:newId(),ts:+d,amt:a,cat:chosen(),name:$('nm').value.trim()||'Unnamed payment',vpa,note:$('note').value.trim(),src:'manual'};
@@ -379,7 +412,9 @@ async function onPhoto(e){
   else toast(raw?'That QR isn’t a UPI payment code.':'Couldn’t find a QR. Get closer, keep it flat and in focus.');
 }
 $('cam').addEventListener('change',onPhoto); $('gal').addEventListener('change',onPhoto);
-$('manual').onclick=manualSheet;
+$('manual').onclick=()=>manualSheet();
+$('quick').addEventListener('click',e=>{const b=e.target.closest('.qchip'); if(!b) return; const p=quickList[+b.dataset.i]; if(!p) return;
+  if(p.vpa) paySheet(vpaInfo(p.vpa,p.name),{amt:p.amt}); else manualSheet({name:p.name,amt:p.amt,cat:p.cat});});
 $('entries').addEventListener('click',e=>{const b=e.target.closest('.entry'); if(!b) return; const t=state.txns.find(x=>x.id===b.dataset.id); t&&editSheet(t);});
 $('prev').onclick=()=>{const [y,m]=state.month.split('-').map(Number);state.month=mkey(new Date(y,m-2,1));render();};
 $('next').onclick=()=>{const [y,m]=state.month.split('-').map(Number);state.month=mkey(new Date(y,m,1));render();};
