@@ -318,7 +318,8 @@ const CATS=[
  {id:'groc',name:'Groceries',color:'#9bdc7c'},{id:'travel',name:'Transport',color:'#6cc4ff'},
  {id:'bills',name:'Bills & recharge',color:'#b9a2ff'},{id:'health',name:'Health & gym',color:'#5fe0c8'},
  {id:'shop',name:'Shopping',color:'#ffb37a'},{id:'family',name:'Family & home',color:'#f2d27a'},
- {id:'other',name:'Other',color:'#9aa8a4'}];
+ {id:'groom',name:'Haircut & trim',color:'#e39bff'},{id:'sport',name:'Football',color:'#c6e86b'},
+ {id:'borrow',name:'Borrowed (friends)',color:'#ff9a7a'},{id:'other',name:'Other',color:'#9aa8a4'}];
 const KW=[
  ['tea',/(chai|\btea\b|tapri|paan|\bpan shop|cigar|tobacco|smoke|beedi|bidi)/i],
  ['food',/(cafe|café|restaurant|hotel|dhaba|biryani|bakery|bakers|sweets|food|kitchen|canteen|juice|pizza|burger|zomato|swiggy|mess\b|vada|dosa|momo)/i],
@@ -326,10 +327,12 @@ const KW=[
  ['travel',/(\bauto\b|taxi|\bcab\b|uber|\bola\b|rapido|metro|petrol|fuel|parking|toll|irctc|railway|\bbus\b)/i],
  ['bills',/(electric|recharge|\bjio\b|airtel|vodafone|broadband|msedcl|mahavitaran|\bgas\b|dth|wifi)/i],
  ['health',/(medical|chemist|pharma|clinic|hospital|diagnostic|\blabs?\b|apollo|medplus|\bgym\b|fitness)/i],
- ['shop',/(fashion|garments|footwear|mall|amazon|flipkart|myntra|electronics|stationery)/i]];
+ ['shop',/(fashion|garments|footwear|mall|amazon|flipkart|myntra|electronics|stationery)/i],
+ ['groom',/(salon|saloon|barber|hair|parlou?r|unisex|grooming|\btrim)/i],
+ ['sport',/(football|futsal|\bturf|playo|hudle|sports? (arena|club|ground)|\bkick)/i]];
 const MCC={tea:['5993'],food:['5812','5813','5814','5462'],groc:['5411','5422','5441','5451','5499'],
  travel:['4111','4121','4131','4784','5541','5542','7523'],bills:['4814','4899','4900'],
- health:['5912','8011','8021','8062','8071','8099','7997'],shop:['5311','5399','5651','5691','5732','5999']};
+ health:['5912','8011','8021','8062','8071','8099','7997'],groom:['7230','7298'],sport:['7941','7992'],shop:['5311','5399','5651','5691','5732','5999']};
 
 function parseUPI(raw){
   if(!raw) return null;
@@ -460,6 +463,9 @@ const ICONS={tea:'<path d="M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="
  health:'<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
  shop:'<path d="M5 8h14l-1 12H6z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
  family:'<path d="M4 11 12 4l8 7v9H4z"/><path d="M10 20v-5h4v5"/>',
+ groom:'<circle cx="6" cy="7" r="2.5"/><circle cx="6" cy="17" r="2.5"/><path d="M8.2 8.3 19 17M8.2 15.7 19 7"/>',
+ sport:'<circle cx="12" cy="12" r="8"/><path d="M12 8.6l3.2 2.3-1.2 3.8h-4l-1.2-3.8z"/><path d="M12 4v4.6M15.2 10.9l4.4-1.4M14 14.7l2.7 3.7M10 14.7l-2.7 3.7M8.8 10.9l-4.4-1.4"/>',
+ borrow:'<path d="M4 8h14M14 4l4 4-4 4"/><path d="M20 16H6M10 12l-4 4 4 4"/>',
  other:'<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>'};
 const icon=c=>`<i class="ic" style="--c:${c.color}" aria-hidden="true"><svg viewBox="0 0 24 24">${ICONS[c.id]||ICONS.other}</svg></i>`;
 const BICONS={first:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',scan10:'<path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M9 9h6v6H9z"/>',
